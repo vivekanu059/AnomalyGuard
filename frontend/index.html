@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CancerGuard - Live Health Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+
+  <!-- Socket.IO client -->
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+  <!-- Optional icons -->
+  <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.js"></script>
+
+  <style>
+    body {
+      font-family: "Inter", sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-50">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Top Navbar -->
+    <header class="border-b border-slate-800 bg-slate-900/70 backdrop-blur">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="h-9 w-9 rounded-xl bg-emerald-500/20 flex items-center justify-center">
+            <span class="text-emerald-400 font-black text-xl">CG</span>
+          </div>
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight">AnGuard</h1>
+            <p class="text-xs text-slate-400">Smartwatch Health Monitoring Dashboard</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2 text-xs">
+            <span class="w-2.5 h-2.5 rounded-full" id="socket-status-dot"></span>
+            <span id="socket-status-text" class="text-slate-400">Connecting...</span>
+          </div>
+          <div class="h-8 w-px bg-slate-700 hidden sm:block"></div>
+          <div class="text-xs sm:text-sm text-right">
+            <div class="font-medium" id="user-label">User</div>
+            <div class="text-slate-400 truncate max-w-[140px]" id="user-id-label">-</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1">
+      <div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+
+        <!-- Alert / Status banner -->
+        <section id="risk-banner" class="hidden rounded-2xl border px-4 py-3 flex items-start gap-3">
+          <div class="mt-0.5">
+            <div class="w-2 h-2 rounded-full" id="risk-dot"></div>
+          </div>
+          <div>
+            <p class="text-xs font-semibold tracking-wide uppercase" id="risk-banner-title"></p>
+            <p class="text-xs mt-1 text-slate-200" id="risk-banner-text"></p>
+          </div>
+        </section>
+
+        <!-- Stats cards -->
+        <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+
+          <!-- Heart Rate -->
+          <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-medium text-slate-400 uppercase">Heart Rate</p>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">BPM</span>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span id="heartRate" class="text-2xl md:text-3xl font-semibold">--</span>
+              <span class="text-sm text-slate-400">bpm</span>
+            </div>
+            <p class="text-[11px] text-slate-400" id="hr-note">Waiting for live data...</p>
+          </div>
+
+          <!-- SpO2 -->
+          <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-medium text-slate-400 uppercase">Oxygen Saturation</p>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">SpO₂</span>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span id="spo2" class="text-2xl md:text-3xl font-semibold">--</span>
+              <span class="text-sm text-slate-400">%</span>
+            </div>
+            <p class="text-[11px] text-slate-400" id="spo2-note">Waiting for live data...</p>
+          </div>
+
+          <!-- Temperature -->
+          <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-medium text-slate-400 uppercase">Body Temperature</p>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">°C</span>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span id="temp" class="text-2xl md:text-3xl font-semibold">--</span>
+              <span class="text-sm text-slate-400">°C</span>
+            </div>
+            <p class="text-[11px] text-slate-400" id="temp-note">Waiting for live data...</p>
+          </div>
+
+          <!-- Risk score -->
+          <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-medium text-slate-400 uppercase">Risk Score</p>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0–100</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span id="riskScore" class="text-2xl md:text-3xl font-semibold">--</span>
+              <span id="risk-level-pill" class="text-[10px] px-2 py-0.5 rounded-full border border-slate-700 text-slate-300">
+                Unknown
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-400" id="risk-note">No risk assessment yet.</p>
+          </div>
+        </section>
+
+        <!-- Chart + last reading -->
+        <section class="grid md:grid-cols-[2.1fr,1fr] gap-4">
+
+          <!-- Trend chart -->
+          <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <p class="text-xs font-medium text-slate-400 uppercase">Live Trend (Last 20 points)</p>
+            </div>
+            <div class="h-64">
+              <canvas id="trendChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Last reading card -->
+          <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-medium text-slate-400 uppercase">Last Reading</p>
+              <span id="last-timestamp" class="text-[11px] text-slate-400">--</span>
+            </div>
+
+            <div class="space-y-1 text-xs text-slate-300">
+              <div class="flex justify-between"><span>Heart Rate</span><span id="last-hr">--</span></div>
+              <div class="flex justify-between"><span>Oxygen Saturation</span><span id="last-spo2">--</span></div>
+              <div class="flex justify-between"><span>Body Temperature</span><span id="last-temp">--</span></div>
+              <div class="flex justify-between"><span>Risk Score</span><span id="last-risk">--</span></div>
+            </div>
+
+            <div class="mt-3 text-[11px] text-slate-400">
+              <p id="last-reading-note">Live stream has not started yet.</p>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- Recent Records Table -->
+        <section class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <p class="text-xs font-medium text-slate-400 uppercase">Recent Records</p>
+            <p class="text-[11px] text-slate-500">Showing latest 10 readings</p>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-xs">
+              <thead class="bg-slate-900/80 text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="text-left px-3 py-2 font-medium">Time</th>
+                  <th class="text-right px-3 py-2 font-medium">Heart Rate</th>
+                  <th class="text-right px-3 py-2 font-medium">SpO₂</th>
+                  <th class="text-right px-3 py-2 font-medium">Temp</th>
+                  <th class="text-right px-3 py-2 font-medium">Risk</th>
+                </tr>
+              </thead>
+              <tbody id="records-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ============================
+             🔥 Anomaly Panel Section
+        ============================= -->
+        <section class="bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
+          <h2 class="text-xl font-semibold mb-4 text-slate-200">Anomaly Detection</h2>
+          <div id="anomaly-container" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- JS will insert tiles here -->
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+  </div>
+
+  <!-- APP SCRIPT -->
+
+  <script>
+    
+    const USER_ID = "67b090d71f48e103bed52f93"; // same as in Python for now
+
+    const socket = io("http://localhost:8000", {
+      transports: ["websocket"],
+    });
+
+    const statusDot = document.getElementById("socket-status-dot");
+    const statusText = document.getElementById("socket-status-text");
+
+    function setSocketStatus(connected) {
+      if (!statusDot || !statusText) return;
+      if (connected) {
+        statusDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+        statusText.textContent = "Connected";
+      } else {
+        statusDot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+        statusText.textContent = "Connecting...";
+      }
+    }
+
+    setSocketStatus(false);
+
+    socket.on("connect", () => {
+      console.log("✅ Socket connected:", socket.id);
+      setSocketStatus(true);
+    });
+
+    socket.on("disconnect", () => {
+      console.log("🔌 Socket disconnected");
+      setSocketStatus(false);
+    });
+
+    // If later you want per-user rooms:
+    // socket.emit("joinUserRoom", USER_ID);
+
+    // ============================
+    //  Chart.js setup
+    // ============================
+    const trendLabels = [];
+    const trendHR = [];
+    const trendSpo2 = [];
+    const trendTemp = [];
+
+    const trendCtx = document.getElementById("trendChart").getContext("2d");
+    const trendChart = new Chart(trendCtx, {
+      type: "line",
+      data: {
+        labels: trendLabels,
+        datasets: [
+          {
+            label: "Heart Rate",
+            data: trendHR,
+            borderWidth: 1.5,
+            tension: 0.3,
+          },
+          {
+            label: "SpO₂",
+            data: trendSpo2,
+            borderWidth: 1.5,
+            tension: 0.3,
+          },
+          {
+            label: "Temp (°C)",
+            data: trendTemp,
+            borderWidth: 1.5,
+            tension: 0.3,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            labels: { font: { size: 10 } },
+          },
+        },
+        scales: {
+          x: {
+            ticks: { maxRotation: 0, autoSkip: true, font: { size: 9 } },
+          },
+          y: {
+            ticks: { font: { size: 9 } },
+          },
+        },
+      },
+    });
+
+    function pushTrendPoint(doc) {
+      const t = doc.createdAt || doc.timestamp || new Date().toISOString();
+      const label = new Date(t).toLocaleTimeString();
+
+      trendLabels.push(label);
+      trendHR.push(doc.heartRate);
+      trendSpo2.push(doc.spo2);
+      trendTemp.push(doc.temp);
+
+      // keep last 20 points
+      if (trendLabels.length > 20) {
+        trendLabels.shift();
+        trendHR.shift();
+        trendSpo2.shift();
+        trendTemp.shift();
+      }
+
+      trendChart.update("none");
+    }
+
+    // ============================
+    //  Recent records table
+    // ============================
+    const records = [];
+    const recordsTbody = document.getElementById("records-tbody");
+
+    function renderRecords() {
+      if (!recordsTbody) return;
+      recordsTbody.innerHTML = records
+        .map(
+          (r) => `
+        <tr class="border-b border-slate-800/70">
+          <td class="px-3 py-2 text-xs text-slate-300">${r.time}</td>
+          <td class="px-3 py-2 text-right text-xs">${r.heartRate}</td>
+          <td class="px-3 py-2 text-right text-xs">${r.spo2}</td>
+          <td class="px-3 py-2 text-right text-xs">${r.temp}</td>
+          <td class="px-3 py-2 text-right text-xs">${r.riskScore}</td>
+        </tr>`
+        )
+        .join("");
+    }
+
+    function pushRecord(doc) {
+      const t = doc.createdAt || doc.timestamp || new Date().toISOString();
+      const timeStr = new Date(t).toLocaleTimeString();
+
+      records.unshift({
+        time: timeStr,
+        heartRate: doc.heartRate,
+        spo2: doc.spo2,
+        temp: doc.temp,
+        riskScore: doc.riskScore,
+      });
+
+      if (records.length > 10) records.pop();
+      renderRecords();
+    }
+
+    // ============================
+    //  Risk UI helpers
+    // ============================
+    const riskScoreSpan = document.getElementById("riskScore");
+    const riskPill = document.getElementById("risk-level-pill");
+    const riskNote = document.getElementById("risk-note");
+
+    const riskBanner = document.getElementById("risk-banner");
+    const riskBannerTitle = document.getElementById("risk-banner-title");
+    const riskBannerText = document.getElementById("risk-banner-text");
+    const riskDot = document.getElementById("risk-dot");
+
+    function updateRiskUI(score) {
+      if (score === null || score === undefined || isNaN(score)) return;
+
+      let level = "Low";
+      let pillClass =
+        "text-[10px] px-2 py-0.5 rounded-full border border-emerald-500/60 text-emerald-400 bg-emerald-500/10";
+      let bannerClass = "rounded-2xl border border-emerald-500/40 bg-emerald-500/5";
+      let dotClass = "w-2 h-2 rounded-full bg-emerald-400";
+
+      if (score >= 60) {
+        level = "High";
+        pillClass =
+          "text-[10px] px-2 py-0.5 rounded-full border border-rose-500/60 text-rose-400 bg-rose-500/10";
+        bannerClass = "rounded-2xl border border-rose-500/40 bg-rose-500/5";
+        dotClass = "w-2 h-2 rounded-full bg-rose-400";
+      } else if (score >= 30) {
+        level = "Moderate";
+        pillClass =
+          "text-[10px] px-2 py-0.5 rounded-full border border-amber-500/60 text-amber-300 bg-amber-500/10";
+        bannerClass = "rounded-2xl border border-amber-500/40 bg-amber-500/5";
+        dotClass = "w-2 h-2 rounded-full bg-amber-300";
+      }
+
+      if (riskScoreSpan) riskScoreSpan.textContent = score;
+      if (riskPill) {
+        riskPill.textContent = level;
+        riskPill.className = pillClass;
+      }
+      if (riskNote) {
+        riskNote.textContent =
+          level === "Low"
+            ? "Within normal range based on current signal."
+            : level === "Moderate"
+            ? "Monitor closely. Consider consulting a doctor if symptoms persist."
+            : "High risk detected. Consider seeking medical help.";
+      }
+
+      if (riskBanner && riskBannerTitle && riskBannerText && riskDot) {
+        riskBanner.className = bannerClass + " px-4 py-3 flex items-start gap-3";
+        riskBannerTitle.textContent = level === "Low" ? "Stable" : "Health Risk Alert";
+        riskBannerText.textContent =
+          level === "Low"
+            ? "No concerning patterns detected in recent smartwatch data."
+            : "Recent smartwatch readings show potential anomalies. Review details below.";
+        riskDot.className = dotClass;
+        riskBanner.classList.remove("hidden");
+      }
+    }
+
+    // ============================
+    //  Update UI from a single doc
+    // ============================
+    function updateFromDoc(doc, isHistory = false) {
+      if (!doc) return;
+
+      // main cards
+      const hrSpan = document.getElementById("heartRate");
+      const spo2Span = document.getElementById("spo2");
+      const tempSpan = document.getElementById("temp");
+
+      if (hrSpan && doc.heartRate != null) hrSpan.textContent = Math.round(doc.heartRate);
+      if (spo2Span && doc.spo2 != null) spo2Span.textContent = Math.round(doc.spo2);
+      if (tempSpan && doc.temp != null) tempSpan.textContent = doc.temp.toFixed
+        ? doc.temp.toFixed(1)
+        : doc.temp;
+
+      // last reading card
+      const lastHr = document.getElementById("last-hr");
+      const lastSpo2 = document.getElementById("last-spo2");
+      const lastTemp = document.getElementById("last-temp");
+      const lastRisk = document.getElementById("last-risk");
+      const lastTs = document.getElementById("last-timestamp");
+      const lastNote = document.getElementById("last-reading-note");
+
+      if (lastHr) lastHr.textContent = doc.heartRate ?? "--";
+      if (lastSpo2) lastSpo2.textContent = doc.spo2 ?? "--";
+      if (lastTemp) lastTemp.textContent = doc.temp ?? "--";
+      if (lastRisk && doc.riskScore != null) lastRisk.textContent = doc.riskScore;
+
+      const t = doc.createdAt || doc.timestamp || new Date().toISOString();
+      if (lastTs) lastTs.textContent = new Date(t).toLocaleString();
+      if (lastNote && !isHistory) lastNote.textContent = "Live stream active.";
+
+      // chart + table (we do this for both history & live)
+      pushTrendPoint(doc);
+      pushRecord(doc);
+
+      // risk + banner only for live updates
+      if (!isHistory && doc.riskScore != null) {
+        updateRiskUI(doc.riskScore);
+      }
+    }
+
+    // ============================
+    //  Anomaly panel
+    // ============================
+    function renderAnomalies(anomalies) {
+      const container = document.getElementById("anomaly-container");
+      if (!container) return;
+
+      container.innerHTML = "";
+
+      if (!anomalies || Object.keys(anomalies).length === 0) {
+        container.innerHTML = `<p class="text-slate-400 text-sm">No anomaly data yet.</p>`;
+        return;
+      }
+
+      Object.entries(anomalies).forEach(([name, score]) => {
+        if (
+          score === "" ||
+          score === null ||
+          score === undefined ||
+          isNaN(score)
+        )
+          return;
+
+        score = Number(score);
+
+        let badge = "Low";
+        let color =
+          "border border-emerald-500/60 text-emerald-300 bg-emerald-500/5";
+
+        if (score >= 60) {
+          badge = "High";
+          color = "border border-rose-500/60 text-rose-300 bg-rose-500/5";
+        } else if (score >= 30) {
+          badge = "Moderate";
+          color = "border border-amber-500/60 text-amber-200 bg-amber-500/5";
+        }
+
+        container.innerHTML += `
+          <div class="p-4 rounded-xl ${color} flex flex-col gap-2">
+            <div class="flex justify-between items-center">
+              <h3 class="text-sm font-semibold">${name}</h3>
+              <span class="px-2 py-0.5 rounded-full border border-current text-[11px]">${badge}</span>
+            </div>
+
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+              <div class="h-2 rounded-full"
+                  style="width:${Math.max(
+                    0,
+                    Math.min(score, 100)
+                  )}%; background: linear-gradient(90deg,#22c55e,#3b82f6);">
+              </div>
+            </div>
+
+            <p class="text-[11px] text-slate-300">Score: ${score}/100</p>
+          </div>
+        `;
+      });
+    }
+
+    // ============================
+    //  Socket listener for live data
+    // ============================
+    socket.on("newReportData", (doc) => {
+      console.log("📥 Live report received:", doc);
+      updateFromDoc(doc, false);
+
+      if (doc.anomalies) {
+        renderAnomalies(doc.anomalies);
+      }
+    });
+
+    // ============================
+    //  Load historical data on page load
+    // ============================
+    async function loadHistory() {
+      try {
+        const res = await fetch(`/api/health/${USER_ID}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        // oldest -> newest
+        data
+          .slice()
+          .reverse()
+          .forEach((doc) => updateFromDoc(doc, true));
+      } catch (err) {
+        console.error("Failed to load history:", err);
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", loadHistory);
+  </script>
+</body>
+</html>
